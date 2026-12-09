@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import type { Account, Balance, BankTransaction } from '@/lib/ledger';
 import type { User } from '@/lib/auth';
@@ -21,18 +21,23 @@ export default function Dashboard({ user, account, balance, transactions, card, 
   const [confirmPassword, setConfirmPassword] = useState('');
   const [mode, setMode] = useState<'signin' | 'register'>('signin');
   const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [requesting, setRequesting] = useState(false);
+  // router.refresh() keeps client state, so the request flag must be cleared on success;
+  // the transition keeps controls disabled until the refreshed page has arrived.
+  const [refreshing, startRefresh] = useTransition();
+  const busy = requesting || refreshing;
   const [showPassword, setShowPassword] = useState(false);
 
   async function send(url: string, body?: object) {
-    setBusy(true); setError('');
+    setRequesting(true); setError('');
     try {
       const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? 'Request failed');
       if (data.role === 'OPERATIONS') { router.replace('/operations'); return; }
-      router.refresh();
-    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Request failed'); setBusy(false); }
+      startRefresh(() => router.refresh());
+      setRequesting(false);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Request failed'); setRequesting(false); }
   }
 
   if (user && account) return <OwnerDashboard user={user} account={account} balance={balance} transactions={transactions} card={card} holds={holds} sandbox={sandbox} plaidSandbox={plaidSandbox} externalAccounts={externalAccounts} payments={payments} />;
